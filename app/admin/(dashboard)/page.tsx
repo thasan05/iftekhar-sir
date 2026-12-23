@@ -30,7 +30,7 @@ function Stat({ label, value, href }: { label: string; value: string; href?: str
 
 export default async function DashboardPage() {
   const { content, seeded, problem, updatedAt } = await loadContent();
-  const backend = await backendLabel();
+  const backend = await backendLabel().catch(() => "unavailable");
   const revisions = await listRevisions(1).catch(() => []);
   const contrastFailures = auditTheme(content.theme).filter((check) => !check.passes);
 

@@ -45,9 +45,17 @@ export function SliceForm<T>({
 
   const save = () => {
     startTransition(async () => {
-      const outcome = await saveSliceAction(slice, serialized);
-      setResult(outcome);
-      if (outcome.ok) setBaseline(serialized);
+      try {
+        const outcome = await saveSliceAction(slice, serialized);
+        setResult(outcome);
+        if (outcome.ok) setBaseline(serialized);
+      } catch {
+        setResult({
+          ok: false,
+          fieldErrors: {},
+          message: "Could not save. Your edits are still here, so check your connection and try again.",
+        });
+      }
     });
   };
 
@@ -55,8 +63,21 @@ export function SliceForm<T>({
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    // Links inside the panel change screens without unloading the page.
+    const warnLink = (event: MouseEvent) => {
+      const link = (event.target as Element).closest?.("a[href]");
+      if (!link || link.getAttribute("target") === "_blank") return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (window.confirm("Leave this screen? Your unsaved changes will be lost.")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", warnLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", warnLink, true);
+    };
   }, [dirty]);
 
   useEffect(() => {
@@ -96,7 +117,7 @@ export function SliceForm<T>({
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/12 bg-paper/95 backdrop-blur-md">
           <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-4 lg:px-10">
             <div aria-live="polite" className="min-w-0 flex-1">
-              {result ? (
+              {result && !(result.ok && dirty) ? (
                 <p
                   className={[
                     "flex items-start gap-2 text-small",

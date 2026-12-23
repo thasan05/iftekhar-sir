@@ -7,6 +7,7 @@ import {
   adminPasswordConfigured,
   clearFailures,
   endSession,
+  getSession,
   lockState,
   recordFailure,
   remainingAttempts,
@@ -50,7 +51,12 @@ async function clientIp(): Promise<string> {
 // ---------------------------------------------------------------------------
 
 export async function saveSliceAction(slice: string, json: string): Promise<SaveResult> {
-  await requireSession();
+  // Not requireSession(): its redirect would throw away the unsaved edits.
+  if (!(await getSession())) {
+    return denied(
+      "You have been signed out, so nothing was saved. Sign in again in another tab, then press Save here.",
+    );
+  }
 
   if (!isSliceKey(slice)) return denied("Unknown section.");
 
@@ -142,10 +148,21 @@ export async function uploadAction(
   return result;
 }
 
-export async function deleteMediaAction(id: string): Promise<void> {
+export async function deleteMediaAction(id: string): Promise<{ ok: boolean; message: string }> {
   await requireSession();
+
+  const { content, problem } = await loadContent();
+  if (problem) return { ok: false, message: "Nothing was deleted, because the saved content could not be read." };
+  if (JSON.stringify(content).includes(`/api/media/${id}`)) {
+    return {
+      ok: false,
+      message: "That file is on the site now. Replace it on the Hero or Contact screen first, then delete it.",
+    };
+  }
+
   await deleteMedia(id);
   revalidatePath("/admin/media");
+  return { ok: true, message: "Deleted." };
 }
 
 // ---------------------------------------------------------------------------

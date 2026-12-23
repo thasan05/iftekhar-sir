@@ -24,7 +24,7 @@ export function Research({ section, index, research }: ResearchProps) {
           <ul className="mt-5 flex flex-wrap gap-2">
             {research.interests.map((interest) => (
               <li key={interest} className="max-w-full">
-                <Pill key={interest}>{interest}</Pill>
+                <Pill>{interest}</Pill>
               </li>
             ))}
           </ul>

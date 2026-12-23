@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { CircleAlert, LoaderCircle, Upload } from "lucide-react";
 import { uploadAction } from "@/app/admin/actions";
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from "@/lib/uploadLimit";
 
 interface MediaFieldProps {
   label: string;
@@ -32,15 +33,23 @@ export function MediaField({
   const [pending, startTransition] = useTransition();
 
   const upload = (file: File) => {
+    if (inputRef.current) inputRef.current.value = "";
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setStatus({ ok: false, message: tooLargeMessage(file.size) });
+      return;
+    }
     const formData = new FormData();
     formData.set("file", file);
     formData.set("kind", kind);
 
     startTransition(async () => {
-      const result = await uploadAction(formData);
-      setStatus({ ok: result.ok, message: result.message });
-      if (result.ok && result.url) onChange(result.url);
-      if (inputRef.current) inputRef.current.value = "";
+      try {
+        const result = await uploadAction(formData);
+        setStatus({ ok: result.ok, message: result.message });
+        if (result.ok && result.url) onChange(result.url);
+      } catch {
+        setStatus({ ok: false, message: "The upload did not go through. Try again." });
+      }
     });
   };
 

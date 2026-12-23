@@ -24,6 +24,10 @@ export default async function HomePage() {
   const { content } = await loadContent();
   const visible = content.sections.filter((section) => section.enabled);
 
+  /** False for a link to a section that is switched off, which would go nowhere. */
+  const leadsSomewhere = ({ href }: { href: string }) =>
+    !content.sections.some((section) => !section.enabled && href.replace(/^\//, "") === `#${section.id}`);
+
   /** § numbers come from position, so reordering renumbers the page for free. */
   const renderSection = (section: Section, position: number): ReactNode => {
     const index = String(position + 1).padStart(2, "0");
@@ -60,10 +64,15 @@ export default async function HomePage() {
 
   return (
     <>
-      <Nav identity={content.identity} links={content.nav} />
+      <Nav identity={content.identity} links={content.nav.filter(leadsSomewhere)} />
 
       <main id="main">
-        <Hero hero={content.hero} identity={content.identity} />
+        <Hero
+          hero={content.hero}
+          identity={content.identity}
+          showPrimary={leadsSomewhere(content.hero.primaryCta)}
+          showSecondary={leadsSomewhere(content.hero.secondaryCta)}
+        />
         {visible.map(renderSection)}
       </main>
 
