@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
 import { deleteMediaAction, uploadAction } from "@/app/admin/actions";
+import { MAX_UPLOAD_BYTES, humanSize, tooLargeMessage } from "@/lib/uploadLimit";
 
 interface MediaFile {
   id: string;
@@ -12,12 +13,6 @@ interface MediaFile {
   sizeBytes: number;
   url: string;
   createdAt: string;
-}
-
-function humanSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export function MediaLibrary({ files }: { files: MediaFile[] }) {
@@ -29,27 +24,37 @@ export function MediaLibrary({ files }: { files: MediaFile[] }) {
   const [pending, startTransition] = useTransition();
 
   const upload = (file: File, kind: "image" | "document") => {
+    if (imageRef.current) imageRef.current.value = "";
+    if (documentRef.current) documentRef.current.value = "";
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setStatus({ ok: false, message: tooLargeMessage(file.size) });
+      return;
+    }
     const formData = new FormData();
     formData.set("file", file);
     formData.set("kind", kind);
 
     startTransition(async () => {
-      const result = await uploadAction(formData);
-      setStatus({ ok: result.ok, message: result.message });
-      if (result.ok) router.refresh();
-      if (imageRef.current) imageRef.current.value = "";
-      if (documentRef.current) documentRef.current.value = "";
+      try {
+        const result = await uploadAction(formData);
+        setStatus({ ok: result.ok, message: result.message });
+        if (result.ok) router.refresh();
+      } catch {
+        setStatus({ ok: false, message: "The upload did not go through. Try again." });
+      }
     });
   };
 
-  const remove = (id: string) => {
+  const remove = (id: string, filename: string) => {
+    if (!window.confirm(`Delete ${filename}? This cannot be undone.`)) return;
     startTransition(async () => {
-      await deleteMediaAction(id);
-      setStatus({
-        ok: true,
-        message: "Deleted. Anything still pointing at it will now 404 — check the Hero and Contact screens.",
-      });
-      router.refresh();
+      try {
+        const result = await deleteMediaAction(id);
+        setStatus(result);
+        if (result.ok) router.refresh();
+      } catch {
+        setStatus({ ok: false, message: "Could not delete the file. Try again." });
+      }
     });
   };
 
@@ -167,7 +172,7 @@ export function MediaLibrary({ files }: { files: MediaFile[] }) {
                   </a>
                   <button
                     type="button"
-                    onClick={() => remove(file.id)}
+                    onClick={() => remove(file.id, file.filename)}
                     disabled={pending}
                     aria-label={`Delete ${file.filename}`}
                     className="inline-flex items-center gap-1.5 font-mono text-micro uppercase tracking-[0.12em] text-ink-soft transition-colors hover:text-pen disabled:opacity-45"

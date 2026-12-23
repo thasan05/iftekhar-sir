@@ -171,9 +171,14 @@ export interface LoadedContent {
   content: Content;
   /** True when nothing has been saved yet, so the page is showing the seed. */
   seeded: boolean;
-  /** Set when the stored document failed validation and defaults were used. */
+  /** Set when the stored document could not be used and defaults were shown. */
   problem: string | null;
   updatedAt: Date | null;
+  /**
+   * The stored document exactly as saved, so a revision always holds what was
+   * really there. Undefined when the database could not be read.
+   */
+  stored: unknown;
 }
 
 /**
@@ -196,16 +201,16 @@ export const loadContent = cache(async (): Promise<LoadedContent> => {
       seeded: true,
       problem: error instanceof Error ? error.message : "Database unavailable",
       updatedAt: null,
+      stored: undefined,
     };
   }
 
   if (!row) {
-    return { content: defaultContent, seeded: true, problem: null, updatedAt: null };
+    return { content: defaultContent, seeded: true, problem: null, updatedAt: null, stored: null };
   }
 
-  const merged = normalizeFirstPerson(
-    mergeWithDefaults(defaultContent, parseJsonColumn(row.data)),
-  );
+  const stored = parseJsonColumn(row.data);
+  const merged = normalizeFirstPerson(mergeWithDefaults(defaultContent, stored));
   const parsed = contentSchema.safeParse(merged);
 
   if (!parsed.success) {
@@ -217,10 +222,11 @@ export const loadContent = cache(async (): Promise<LoadedContent> => {
         .map((issue) => `${issue.path.join(".")} ${issue.message}`)
         .join("; ")}`,
       updatedAt: row.updated_at,
+      stored,
     };
   }
 
-  return { content: parsed.data, seeded: false, problem: null, updatedAt: row.updated_at };
+  return { content: parsed.data, seeded: false, problem: null, updatedAt: row.updated_at, stored };
 });
 
 /** Convenience for render paths that only need the document. */
@@ -228,7 +234,7 @@ export async function getContent(): Promise<Content> {
   return (await loadContent()).content;
 }
 
-async function writeContent(next: Content, note: string, previous: Content | null) {
+async function writeContent(next: Content, note: string, previous: unknown) {
   if (previous) {
     await query("insert into revisions (data, note) values ($1::jsonb, $2)", [
       JSON.stringify(previous),
@@ -285,7 +291,14 @@ export async function saveSlice(key: SliceKey, raw: unknown): Promise<SaveResult
     );
   }
 
-  const { content: current, seeded } = await loadContent();
+  const { content: current, problem, stored } = await loadContent();
+  // `current` is the starting content here, not the live document. Saving one
+  // section on top of it would replace every other section.
+  if (problem) {
+    return failed(
+      `Nothing was saved, because the saved content could not be read (${problem}). Your edits are still on this screen.`,
+    );
+  }
   const next = { ...current, [key]: parsed.data };
 
   const whole = contentSchema.safeParse(next);
@@ -295,7 +308,7 @@ export async function saveSlice(key: SliceKey, raw: unknown): Promise<SaveResult
     );
   }
 
-  await writeContent(whole.data, `before editing ${key}`, seeded ? null : current);
+  await writeContent(whole.data, `before editing ${key}`, stored);
   revalidateSite();
   return ok("Saved and published.");
 }
@@ -314,8 +327,11 @@ export async function replaceContent(raw: unknown, note: string): Promise<SaveRe
     );
   }
 
-  const { content: current, seeded } = await loadContent();
-  await writeContent(parsed.data, note, seeded ? null : current);
+  const { stored } = await loadContent();
+  if (stored === undefined) {
+    return failed("Nothing was restored, because the database could not be read. Try again in a minute.");
+  }
+  await writeContent(parsed.data, note, stored);
   revalidateSite();
   return ok("Restored and published.");
 }

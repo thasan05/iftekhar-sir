@@ -1,6 +1,7 @@
 import "server-only";
 
 import { query, queryOne } from "@/lib/db";
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from "@/lib/uploadLimit";
 
 /**
  * Uploads live in Postgres as bytes and are served by `/api/media/[id]`.
@@ -15,8 +16,6 @@ import { query, queryOne } from "@/lib/db";
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif"] as const;
 export const DOCUMENT_TYPES = ["application/pdf"] as const;
 
-const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-const MAX_DOCUMENT_BYTES = 12 * 1024 * 1024;
 
 export type UploadKind = "image" | "document";
 
@@ -33,12 +32,6 @@ export interface UploadResult {
   ok: boolean;
   url?: string;
   message: string;
-}
-
-function humanSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 function toUint8(value: unknown): Uint8Array {
@@ -89,13 +82,7 @@ function sniff(bytes: Uint8Array): string | null {
 export async function storeUpload(file: File, kind: UploadKind): Promise<UploadResult> {
   if (!file || file.size === 0) return { ok: false, message: "Choose a file first." };
 
-  const limit = kind === "image" ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES;
-  if (file.size > limit) {
-    return {
-      ok: false,
-      message: `That file is ${humanSize(file.size)}. The limit is ${humanSize(limit)}.`,
-    };
-  }
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, message: tooLargeMessage(file.size) };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const detected = sniff(bytes);
@@ -163,5 +150,3 @@ export async function listMedia(): Promise<MediaRecord[]> {
 export async function deleteMedia(id: string): Promise<void> {
   await query("delete from media where id = $1", [id]);
 }
-
-export { humanSize };

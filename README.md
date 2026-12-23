@@ -114,6 +114,7 @@ Notes worth knowing:
 - **The theme editor checks contrast as you pick.** It runs the WCAG maths on the eight colour
   pairings that actually appear on the page and warns before a palette that fails AA can be
   published.
+- **Uploads can be up to 4 MB.** Vercel refuses larger requests.
 - **Uploads are addressed by content hash**, so URLs are immutable, cacheable forever, and
   re-uploading the same file costs nothing.
 - **Unsaved changes are protected** — the browser warns before you navigate away, and Ctrl/Cmd+S
@@ -125,7 +126,8 @@ Notes worth knowing:
 - Session is an HMAC-signed HttpOnly cookie, verified in `proxy.ts` before any admin route
   renders, and re-checked inside every server action — actions are separately addressable POST
   endpoints and never trust the route they appear to belong to.
-- Six failed sign-ins from one address triggers a 15-minute lockout.
+- Six failed sign-ins from one address triggers a 15-minute lockout. With `DATABASE_URL` set the
+  count is kept in the database (addresses are hashed), so it holds across serverless instances.
 - `/admin` is `noindex` and excluded in `robots.txt`.
 - Uploads are checked by inspecting the file's actual bytes, not its claimed content type.
 

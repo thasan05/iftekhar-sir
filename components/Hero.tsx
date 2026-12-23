@@ -11,9 +11,11 @@ const STEP = 0.09;
 interface HeroProps {
   hero: HeroContent;
   identity: Identity;
+  showPrimary: boolean;
+  showSecondary: boolean;
 }
 
-export function Hero({ hero, identity }: HeroProps) {
+export function Hero({ hero, identity, showPrimary, showSecondary }: HeroProps) {
   const reduceMotion = useReducedMotion();
 
   const enter = (index: number, className: string) => ({
@@ -78,18 +80,22 @@ export function Hero({ hero, identity }: HeroProps) {
                 "mt-8 flex flex-col items-stretch gap-4 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-7 sm:gap-y-4",
               )}
             >
-              <a
-                href={hero.primaryCta.href}
-                className="inline-flex min-h-11 items-center justify-center rounded-sheet bg-ink px-5 py-3 font-mono text-micro uppercase tracking-[0.16em] text-paper transition-colors duration-200 ease-manuscript hover:bg-ink-soft sm:min-h-0 sm:justify-start"
-              >
-                {hero.primaryCta.label}
-              </a>
-              <a
-                href={hero.secondaryCta.href}
-                className="pen-link inline-flex min-h-11 items-center font-mono text-micro uppercase tracking-[0.16em] sm:min-h-0"
-              >
-                {hero.secondaryCta.label}
-              </a>
+              {showPrimary ? (
+                <a
+                  href={hero.primaryCta.href}
+                  className="inline-flex min-h-11 items-center justify-center rounded-sheet bg-ink px-5 py-3 font-mono text-micro uppercase tracking-[0.16em] text-paper transition-colors duration-200 ease-manuscript hover:bg-ink-soft sm:min-h-0 sm:justify-start"
+                >
+                  {hero.primaryCta.label}
+                </a>
+              ) : null}
+              {showSecondary ? (
+                <a
+                  href={hero.secondaryCta.href}
+                  className="pen-link inline-flex min-h-11 items-center font-mono text-micro uppercase tracking-[0.16em] sm:min-h-0"
+                >
+                  {hero.secondaryCta.label}
+                </a>
+              ) : null}
             </motion.div>
           </div>
 
